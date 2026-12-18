@@ -5181,6 +5181,26 @@ private slots:
         QCOMPARE(Backend::complete("Wo", h, "recent:"), QString("Work/"));
     }
 
+    void pathBarPrefersExactNamesWithSpaces()
+    {
+        QTemporaryDir home;
+        QDir root(home.path());
+        QVERIFY(root.mkpath(" reports/June"));
+        QVERIFY(root.mkpath("reports/July"));
+        QVERIFY(root.mkdir("café"));
+        QVERIFY(root.mkdir("café "));
+        Backend backend(home.path());
+        backend.navigate(home.path());
+
+        QCOMPARE(backend.completePath(" reports/Ju"), QString(" reports/June/"));
+        QVERIFY(backend.goTyped(" reports/June/"));
+        QCOMPARE(backend.path(), home.filePath(" reports/June"));
+        QVERIFY(backend.goTyped(home.filePath("café ")));
+        QCOMPARE(backend.path(), home.filePath("café "));
+        QVERIFY(backend.goTyped("  " + home.filePath("reports") + "  "));
+        QCOMPARE(backend.path(), home.filePath("reports"));
+    }
+
     void backendKeepsTheWorkingDirectoryOnItsFolder()
     {
         const QString before = QDir::currentPath();
