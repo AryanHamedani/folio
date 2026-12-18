@@ -131,6 +131,33 @@ Rectangle {
             visible: bar.editing
             font.pixelSize: Math.round(14 * theme.textScale)
             placeholderText: qsTr("A folder, or a server's address like sftp://host/")
+            property string previousText: ""
+            property bool removingLineBreaks: false
+            onTextChanged: previousText = text
+            onTextEdited: {
+                if (removingLineBreaks)
+                    return
+                // Qt emits textEdited before textChanged. Keep the original path outside this edit.
+                const end = cursorPosition
+                const prefixLimit = end - Math.max(0, text.length - previousText.length)
+                let start = 0
+                while (start < prefixLimit && text[start] === previousText[start])
+                    ++start
+                const inserted = text.slice(start, end)
+                const breaks = /[\r\n]+/g
+                let removed = 0
+                let match = breaks.exec(inserted)
+                if (!match)
+                    return
+                removingLineBreaks = true
+                while (match) {
+                    const position = start + match.index - removed
+                    remove(position, position + match[0].length)
+                    removed += match[0].length
+                    match = breaks.exec(inserted)
+                }
+                removingLineBreaks = false
+            }
             onAccepted: {
                 if (backend.goTyped(text))
                     bar.stopEditing()

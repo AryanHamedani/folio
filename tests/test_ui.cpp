@@ -3526,6 +3526,62 @@ private slots:
         closeAndFlush(window);
     }
 
+    void pastedPathDropsLineBreaks_data()
+    {
+        QTest::addColumn<QString>("clipboardName");
+        QTest::addColumn<bool>("complete");
+        QTest::addColumn<bool>("append");
+        QTest::newRow("LF") << QString("\na \nfolder") << false << false;
+        QTest::newRow("CRLF-with-completion") << QString("\r\na fol") << true << false;
+        QTest::newRow("single-line-with-completion") << QString("a fol") << true << false;
+        QTest::newRow("existing-line-break") << QString("\na fol") << true << true;
+    }
+
+    void pastedPathDropsLineBreaks()
+    {
+        QFETCH(QString, clipboardName);
+        QFETCH(bool, complete);
+        QFETCH(bool, append);
+        QTemporaryDir dir;
+        const QString folder = "a folder";
+        const QString parent = append ? dir.filePath("with\na break") : dir.path();
+        QVERIFY(QDir(parent).mkpath(folder));
+        FolioWindowFixture f(dir.path(), parent, QStringLiteral("columns"), QSize(900, 600), 1);
+        QVERIFY(f.ready);
+
+        QTest::keyClick(f.window, Qt::Key_L, Qt::ControlModifier);
+        QTRY_VERIFY(f.pane->property("editingPath").toBool());
+        auto *field = f.window->activeFocusItem();
+        QVERIFY(field);
+        const QString original = field->property("text").toString();
+        auto *clipboard = QGuiApplication::clipboard();
+        if (append) {
+            const int existingBreak = original.indexOf('\n');
+            QVERIFY(existingBreak >= 0);
+            QVERIFY(field->setProperty("cursorPosition", existingBreak));
+            clipboard->setText("\n");
+            QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+            QCOMPARE(field->property("text").toString(), original);
+            QTest::keyClick(f.window, Qt::Key_End);
+        }
+        const QString suffix = complete ? "a fol" : folder;
+        const QString prefix = append ? original : dir.path() + "/";
+        clipboard->setText((append ? QString() : prefix) + clipboardName);
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), prefix + suffix);
+        QTest::keyClick(f.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), original);
+        QTest::keyClick(f.window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(field->property("text").toString(), prefix + suffix);
+        if (complete) {
+            QTest::keyClick(f.window, Qt::Key_Tab);
+            QCOMPARE(field->property("text").toString(), prefix + folder + "/");
+        }
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), QDir(parent).filePath(folder));
+        closeAndFlush(f.window);
+    }
+
     void columnsKeepActiveColumnVisibleInNarrowAndMediumViewports_data()
     {
         QTest::addColumn<bool>("mirrored");
