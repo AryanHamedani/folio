@@ -3460,8 +3460,6 @@ private slots:
         QTest::keyClick(f.window, Qt::Key_Return);
         QTRY_COMPARE(f.backend->path(), folder);
 
-        // The literal path must reach the same folder, even when there is
-        // another one without the final space.
         QVERIFY(f.editPath());
         QGuiApplication::clipboard()->setText(folder + "\n");
         QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
@@ -3482,6 +3480,18 @@ private slots:
         QVERIFY(field);
         const QString original = folder + "/";
         QCOMPARE(field->property("text").toString(), original);
+        QTest::keyClick(f.window, Qt::Key_X, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), QString());
+        QTest::keySequence(f.window, QKeySequence::Undo);
+        QCOMPARE(field->property("text").toString(), original);
+
+        QVERIFY(f.editPath());
+        QGuiApplication::clipboard()->setText("/usr/\nshare");
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), QString("/usr/share"));
+        QTest::keySequence(f.window, QKeySequence::Undo);
+        QCOMPARE(field->property("text").toString(), original);
+
         QTest::keyClick(f.window, Qt::Key_End);
         QTest::keyClick(f.window, Qt::Key_Left);
         QGuiApplication::clipboard()->setText("two\nlinesx");
@@ -3528,7 +3538,6 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(field, "paste"));
         QCOMPARE(field->property("text").toString(), original);
 
-        // The same line break in plain text can be a wrapped path.
         QVERIFY(f.editPath());
         QGuiApplication::clipboard()->setText("/usr\n/share");
         QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);

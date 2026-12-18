@@ -131,24 +131,37 @@ Rectangle {
             visible: bar.editing
             font.pixelSize: Math.round(14 * theme.textScale)
             placeholderText: qsTr("A folder, or a server's address like sftp://host/")
-            // Qt emits textEdited before moving the selection. Keep its
-            // previous start so we only change the newly inserted text.
-            property int editStart: 0
-            onSelectionStartChanged: editStart = selectionStart
+            property int selectionStartBeforeEdit: 0
+            property bool undoing: false
+            function undoPathEdit() {
+                undoing = true
+                undo()
+                undoing = false
+            }
+            Keys.onPressed: (event) => {
+                if (event.matches(StandardKey.Undo)) {
+                    event.accepted = true
+                    undoPathEdit()
+                }
+            }
+            onSelectionStartChanged: selectionStartBeforeEdit = selectionStart
             onTextEdited: {
-                const start = editStart
-                const inserted = text.slice(start, cursorPosition)
-                const singleLine = inserted.replace(/[\r\n]/g, "")
-                if (singleLine === inserted)
+                if (undoing)
                     return
-                if (fileOps.isPathListPaste(inserted)) {
-                    undo()
+                const start = selectionStartBeforeEdit
+                const inserted = text.slice(start, cursorPosition)
+                if (!/[\r\n]/.test(inserted))
+                    return
+                const paste = fileOps.pathPaste(inserted)
+                if (!paste.text)
+                    return
+                if (paste.multiplePaths) {
+                    undoPathEdit()
                     backend.showMessage(qsTr("Paste one path at a time."))
                     return
                 }
-                // Replacing the whole field would clear its undo history.
                 remove(start, cursorPosition)
-                insert(start, singleLine)
+                insert(start, paste.text.replace(/[\r\n]/g, ""))
             }
             onAccepted: {
                 if (backend.goTyped(text))
