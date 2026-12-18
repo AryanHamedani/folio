@@ -50,7 +50,7 @@ Item {
                         backend.navigate(here)
                         nameField.text = ""
                     }
-                } else if (backend.goTyped(name.trim())) {
+                } else if (backend.goTyped(name, false)) {
                     nameField.text = ""
                 }
             } else if (pane.current.isDir) {

@@ -5197,8 +5197,19 @@ private slots:
         QCOMPARE(backend.path(), home.filePath(" reports/June"));
         QVERIFY(backend.goTyped(home.filePath("café ")));
         QCOMPARE(backend.path(), home.filePath("café "));
+        QVERIFY(backend.goTyped(home.filePath("unused/../café ")));
+        QCOMPARE(backend.path(), home.filePath("café "));
         QVERIFY(backend.goTyped("  " + home.filePath("reports") + "  "));
         QCOMPARE(backend.path(), home.filePath("reports"));
+
+        QFile spacedFile(home.filePath(" café"));
+        QVERIFY(spacedFile.open(QIODevice::WriteOnly));
+        spacedFile.close();
+        QVERIFY(root.mkpath("café/Week"));
+        backend.navigate(home.path());
+        QCOMPARE(backend.completePath(" café/We"), QString(" café/Week/"));
+        QVERIFY(backend.goTyped(" café/"));
+        QCOMPARE(backend.path(), home.filePath("café"));
     }
 
     void backendKeepsTheWorkingDirectoryOnItsFolder()

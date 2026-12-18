@@ -1057,13 +1057,12 @@ private slots:
         into.mode = ChooserRequest::Save;
         into.title = "Save into a folder";
         into.folder = home.path();
-        const auto checkSaveFolder = [&](const QByteArray &typed, const QString &expected) {
+        const auto checkSaveFolder = [&](const QString &typed, const QString &expected) {
             replies.clear();
             window = open(into);
             QVERIFY(window);
             QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->property("placeholderText").toString() == "Name");
-            for (const char key : typed)
-                QTest::keyClick(window, key);
+            QVERIFY(window->activeFocusItem()->setProperty("text", typed));
             QTest::keyClick(window, Qt::Key_Return);
             QTRY_COMPARE(paneOf(window)->path(), home.filePath(expected));
             QVERIFY(replies.isEmpty());
@@ -1072,6 +1071,10 @@ private slots:
         };
         checkSaveFolder(" sp ", " sp ");
         checkSaveFolder("./sp ", "sp");
+
+        const QString folderWithBom = QString("sp") + QChar(0xfeff);
+        QVERIFY(QDir(home.path()).mkdir(folderWithBom));
+        checkSaveFolder("./" + folderWithBom, folderWithBom);
 
         // Tab goes round to the bar as to the window's other parts: out of
         // the name and back into it when saving, and to the answer when

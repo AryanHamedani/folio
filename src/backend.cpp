@@ -943,15 +943,16 @@ QString Backend::expandTyped(const QString &text, const QString &home, const QSt
 static QString resolvePathBarInput(const QString &text, const QString &home, const QString &current) {
     const QString trimmed = text.trimmed();
     if (text != trimmed) {
-        const QString literal = expandPath(text, home, current);
-        const QFileInfo entry(literal);
+        const QString path = expandPath(text, home, current);
+        const QString literal = QDir::cleanPath(path);
+        const QFileInfo entry(path.endsWith('/') ? literal + '/' : literal);
         if (entry.exists() || entry.isSymLink())
             return literal;
     }
     return expandPath(trimmed, home, current);
 }
 
-bool Backend::goTyped(const QString &text) {
+bool Backend::goTyped(const QString &text, bool preferExact) {
     // A server is mounted through GVfs, which also says where on the mount
     // the address's path is (a WebDAV address's path can be part of the
     // mount itself), and connecting goes there.
@@ -968,7 +969,8 @@ bool Backend::goTyped(const QString &text) {
     // A view is typed as the path bar shows it, by its own name.
     if (const QString view = text.trimmed(); FolderModel::isView(view))
         return go(view, true);
-    const QString target = QDir::cleanPath(resolvePathBarInput(text, m_home, path()));
+    const QString expanded = preferExact ? resolvePathBarInput(text, m_home, path()) : expandTyped(text, m_home, path());
+    const QString target = QDir::cleanPath(expanded);
     const QFileInfo info(target);
     if (info.isDir()) {
         navigate(target);
