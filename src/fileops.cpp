@@ -196,9 +196,36 @@ void FileOps::cut(const QStringList &paths) {
         QGuiApplication::clipboard()->setMimeData(mimeDataFor(paths, true));
 }
 
+// Copy Path is plain text. Mark a list so the path bar can tell it from
+// one wrapped path without making it a file paste in other apps.
+static const QString pathListFormat = QStringLiteral("application/x-folio-path-list");
+
+static bool hasMultiplePaths(const QMimeData *data) {
+    if (data->hasFormat(pathListFormat) || data->urls().size() > 1)
+        return true;
+    // GNOME puts copy/cut on the first line, then one URI per file,
+    // including remote files that pathsFrom would filter out.
+    return data->data("x-special/gnome-copied-files").trimmed().count('\n') > 1;
+}
+
+bool FileOps::isPathListPaste(const QString &text) const {
+    const auto *clipboard = QGuiApplication::clipboard();
+    for (const auto mode : {QClipboard::Clipboard, QClipboard::Selection}) {
+        const auto *data = clipboard->mimeData(mode);
+        if (data && hasMultiplePaths(data) && data->text() == text)
+            return true;
+    }
+    return false;
+}
+
 void FileOps::yank(const QStringList &paths) {
-    if (!paths.isEmpty())
-        QGuiApplication::clipboard()->setText(paths.join('\n'));
+    if (paths.isEmpty())
+        return;
+    auto *data = new QMimeData;
+    data->setText(paths.join('\n'));
+    if (paths.size() > 1)
+        data->setData(pathListFormat, "1");
+    QGuiApplication::clipboard()->setMimeData(data);
 }
 
 int FileOps::extensionStart(const QString &name, bool isDir) {

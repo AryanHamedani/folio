@@ -131,6 +131,25 @@ Rectangle {
             visible: bar.editing
             font.pixelSize: Math.round(14 * theme.textScale)
             placeholderText: qsTr("A folder, or a server's address like sftp://host/")
+            // Qt emits textEdited before moving the selection. Keep its
+            // previous start so we only change the newly inserted text.
+            property int editStart: 0
+            onSelectionStartChanged: editStart = selectionStart
+            onTextEdited: {
+                const start = editStart
+                const inserted = text.slice(start, cursorPosition)
+                const singleLine = inserted.replace(/[\r\n]/g, "")
+                if (singleLine === inserted)
+                    return
+                if (fileOps.isPathListPaste(inserted)) {
+                    undo()
+                    backend.showMessage(qsTr("Paste one path at a time."))
+                    return
+                }
+                // Replacing the whole field would clear its undo history.
+                remove(start, cursorPosition)
+                insert(start, singleLine)
+            }
             onAccepted: {
                 if (backend.goTyped(text))
                     bar.stopEditing()

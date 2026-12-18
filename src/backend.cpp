@@ -922,8 +922,7 @@ QString Backend::typedPath() const {
     return FolderModel::isView(p) || p == "/" ? p : p + "/";
 }
 
-QString Backend::expandTyped(const QString &text, const QString &home, const QString &current) {
-    QString t = text.trimmed();
+static QString expandPath(QString t, const QString &home, const QString &current) {
     if (t.startsWith("file://"))
         t = QUrl(t).toLocalFile();
     if (t == "~")
@@ -935,6 +934,23 @@ QString Backend::expandTyped(const QString &text, const QString &home, const QSt
     if (!t.startsWith('/'))
         return QDir(QFileInfo(current).isDir() ? current : home).filePath(t);
     return t;
+}
+
+QString Backend::expandTyped(const QString &text, const QString &home, const QString &current) {
+    return expandPath(text.trimmed(), home, current);
+}
+
+// Tab and Enter prefer the name as written. Only discard surrounding
+// whitespace when there is no such entry, including a dangling symlink.
+static QString pathBarTarget(const QString &text, const QString &home, const QString &current) {
+    const QString trimmed = text.trimmed();
+    if (text != trimmed) {
+        const QString literal = expandPath(text, home, current);
+        const QFileInfo entry(literal);
+        if (entry.exists() || entry.isSymLink())
+            return literal;
+    }
+    return expandPath(trimmed, home, current);
 }
 
 bool Backend::goTyped(const QString &text) {
@@ -954,7 +970,7 @@ bool Backend::goTyped(const QString &text) {
     // A view is typed as the path bar shows it, by its own name.
     if (const QString view = text.trimmed(); FolderModel::isView(view))
         return go(view, true);
-    const QString target = QDir::cleanPath(expandTyped(text, m_home, path()));
+    const QString target = QDir::cleanPath(pathBarTarget(text, m_home, path()));
     const QFileInfo info(target);
     if (info.isDir()) {
         navigate(target);
@@ -974,7 +990,7 @@ QString Backend::complete(const QString &text, const QString &home, const QStrin
     const int slash = text.lastIndexOf('/');
     const QString head = slash >= 0 ? text.left(slash + 1) : QString();
     const QString part = text.mid(slash + 1);
-    const QString folder = expandTyped(head.isEmpty() ? "." : head, home, current);
+    const QString folder = pathBarTarget(head.isEmpty() ? "." : head, home, current);
     QStringList matches;
     const auto names = QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name);
     for (const QString &name : names)

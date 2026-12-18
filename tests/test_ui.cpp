@@ -3411,6 +3411,130 @@ private slots:
         closeAndFlush(window);
     }
 
+    void pathBarRemovesPastedLineBreaks()
+    {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath("گزارش  東京 %20");
+        QVERIFY(QDir().mkdir(folder));
+        FolioWindowFixture f(dir.path(), dir.path(), "columns", QSize(900, 600), 1);
+        QVERIFY(f.ready);
+
+        auto *field = f.editPath();
+        QVERIFY(field);
+        auto *clipboard = QGuiApplication::clipboard();
+        const QString wrapped = dir.filePath("گزا\r\nرش  東\n京 %2");
+        clipboard->setText(wrapped);
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), dir.filePath("گزارش  東京 %2"));
+        QCOMPARE(clipboard->text(), wrapped);
+
+        QTest::keyClick(f.window, Qt::Key_Tab);
+        QCOMPARE(field->property("text").toString(), folder + "/");
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), folder);
+    }
+
+    void pathBarKeepsSpacesInUrlsAndPlainPaths()
+    {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath("café #1 ");
+        QVERIFY(QDir().mkdir(folder));
+        QVERIFY(QDir().mkdir(folder.trimmed()));
+        QVERIFY(QDir(dir.path()).mkpath(" reports/June"));
+        QVERIFY(QDir(dir.path()).mkpath("reports/July"));
+        FolioWindowFixture f(dir.path(), dir.path(), "columns", QSize(900, 600), 4);
+        QVERIFY(f.ready);
+
+        auto *field = f.editPath();
+        QVERIFY(field);
+        QGuiApplication::clipboard()->setText(" reports/\nJu");
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_Tab);
+        QCOMPARE(field->property("text").toString(), QString(" reports/June/"));
+
+        QVERIFY(f.editPath());
+        const QString url = QUrl::fromLocalFile(folder).toString(QUrl::FullyEncoded);
+        QGuiApplication::clipboard()->setText(url + "\r\n");
+        QTest::keyClick(f.window, Qt::Key_Insert, Qt::ShiftModifier);
+        QCOMPARE(field->property("text").toString(), url);
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), folder);
+
+        // The literal path must reach the same folder, even when there is
+        // another one without the final space.
+        QVERIFY(f.editPath());
+        QGuiApplication::clipboard()->setText(folder + "\n");
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_VERIFY(!f.pane->property("editingPath").toBool());
+        QCOMPARE(f.backend->path(), folder);
+    }
+
+    void pathBarOnlyCleansThePastedText()
+    {
+        QTemporaryDir dir;
+        const QString folder = dir.filePath("two\nlines");
+        QVERIFY(QDir().mkdir(folder));
+        FolioWindowFixture f(dir.path(), folder, "columns", QSize(900, 600), 0);
+        QVERIFY(f.ready);
+
+        auto *field = f.editPath();
+        QVERIFY(field);
+        const QString original = folder + "/";
+        QCOMPARE(field->property("text").toString(), original);
+        QTest::keyClick(f.window, Qt::Key_End);
+        QTest::keyClick(f.window, Qt::Key_Left);
+        QGuiApplication::clipboard()->setText("two\nlinesx");
+        QTest::keyClick(f.window, Qt::Key_X);
+        QCOMPARE(field->property("text").toString(), folder + "x/");
+        QTest::keyClick(f.window, Qt::Key_Backspace);
+
+        QGuiApplication::clipboard()->setText("a\rb");
+        QVERIFY(QMetaObject::invokeMethod(field, "paste"));
+        QCOMPARE(field->property("text").toString(), folder + "ab/");
+        QCOMPARE(field->property("cursorPosition").toInt(), folder.size() + 2);
+        QTest::keySequence(f.window, QKeySequence::Undo);
+        QCOMPARE(field->property("text").toString(), original);
+        QTest::keySequence(f.window, QKeySequence::Redo);
+        QCOMPARE(field->property("text").toString(), folder + "ab/");
+    }
+
+    void pathBarKeepsPastedPathsSeparate()
+    {
+        QTemporaryDir dir;
+        FolioWindowFixture f(dir.path(), dir.path(), "columns", QSize(900, 600), 0);
+        QVERIFY(f.ready);
+
+        auto *field = f.editPath();
+        QVERIFY(field);
+        const QString original = field->property("text").toString();
+        FileOps ops;
+        const QStringList paths{"/tmp/one", "/tmp/two"};
+        ops.copy(paths);
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), original);
+        QVERIFY(!f.backend->message().isEmpty());
+
+        ops.yank(paths);
+        QTest::keyClick(f.window, Qt::Key_Insert, Qt::ShiftModifier);
+        QCOMPARE(field->property("text").toString(), original);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QString("/tmp/one\n/tmp/two"));
+        QVERIFY(!ops.canPaste());
+
+        auto *remote = new QMimeData;
+        remote->setData("x-special/gnome-copied-files", "copy\nsftp://nas/a\nsftp://nas/b");
+        remote->setText("sftp://nas/a\nsftp://nas/b");
+        QGuiApplication::clipboard()->setMimeData(remote);
+        QVERIFY(QMetaObject::invokeMethod(field, "paste"));
+        QCOMPARE(field->property("text").toString(), original);
+
+        // The same line break in plain text can be a wrapped path.
+        QVERIFY(f.editPath());
+        QGuiApplication::clipboard()->setText("/usr\n/share");
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+        QCOMPARE(field->property("text").toString(), QString("/usr/share"));
+    }
+
     void ctrlLReselectsOpenPathBarAndRespectsModals()
     {
         QTemporaryDir dir;

@@ -611,6 +611,14 @@ struct FolioWindowFixture {
         }
     }
 
+    QQuickItem *editPath() const
+    {
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier);
+        if (!QTest::qWaitFor([&] { return pane->property("editingPath").toBool(); }))
+            return nullptr;
+        return window->activeFocusItem();
+    }
+
     void clickInPane(QQuickItem *targetPane, QQuickItem *target, Qt::MouseButton button = Qt::LeftButton) const
     {
         const QPointF origin = targetPane->mapToScene(QPointF(0, 0));
